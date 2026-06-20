@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>iMessage 动态气泡可视化</title>
+    <style>
+        :root {
+            --bg-color: #000000;
+            --nav-bg: #000000;
+            --me-bg: #0A84FF;
+            --other-bg: #26252A;
+            --text-color: #EBEBF5;
+            --sub-text: rgba(235, 235, 245, 0.6);
+            --pill-bg: #1c1c1e;
+            --bubble-glow-me: rgba(10, 132, 255, 0.35);
+            --bubble-glow-other: rgba(255, 255, 255, 0.06);
+        }
+
+        body,
+        html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            background-color: #111113;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, "PingFang SC", sans-serif;
+            font-weight: 400;
+            color: var(--text-color);
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            font-size: 15px;
+            line-height: 1.35;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 手机外壳 */
+        .phone-frame {
+            width: 414px;
+            height: 896px;
+            max-height: 98vh;
+            background: #000;
+            border-radius: 32px;
+            overflow: hidden;
+            box-shadow:
+                0 0 0 3px #1a1a1d,
+                0 0 0 6px #0d0d0f,
+                0 0 0 8px #1f1f22,
+                0 20px 60px rgba(0, 0, 0, 0.7),
+                0 0 120px rgba(10, 132, 255, 0.08);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            box-sizing: border-box;
+        }
+
+        /* 动态岛 */
+        .dynamic-island {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 120px;
+            height: 32px;
+            background: #0d0d10;
+            border-radius: 20px;
+            z-index: 20;
+            box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+            pointer-events: none;
+        }
+
+        #app {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            background-color: var(--bg-color);
+            box-sizing: border-box;
+            padding-top: 50px;
+        }
+
+        /* 导航栏 */
+        .nav-bar {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            padding: 10px 16px 0px 16px;
+            background-color: var(--nav-bg);
+            z-index: 10;
+            align-items: flex-start;
+            flex-shrink: 0;
+            position: relative;
+        }
+
+        .nav-btn {
+            display: flex;
+            align-items: center;
+            color: #fff;
+            cursor: pointer;
+            z-index: 2;
+        }
+        .nav-btn.left {
+            justify-content: flex-start;
+        }
+        .nav-btn.right {
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        .nav-btn-pill {
+            display: flex;
+            align-items: center;
+            background-color: #1a1a1c;
+            padding: 6px 12px 6px 8px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 500;
+            color: #EBEBF5;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        .nav-btn-pill:hover {
+            background-color: #252528;
+        }
+        .nav-btn-pill .back-icon {
+            width: 18px;
+            height: 18px;
+            fill: currentColor;
+            margin-right: 2px;
+        }
+
+        .icon-circle {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.12);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative;
+        }
+        .icon-circle:hover {
+            background-color: rgba(255, 255, 255, 0.2);
+        }
+        .icon-circle svg {
+            width: 17px;
+            height: 17px;
+        }
+        /* 小红点 */
+        .icon-circle .badge-dot {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #FF453A;
+            animation: badgePulse 2s infinite;
+        }
+        @keyframes badgePulse {
+            0%,
+            100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.5);
+            }
+        }
+
+        .nav-center {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            z-index: 3;
+            position: relative;
+        }
+
+        .nav-avatar {
+            width: 58px;
+            height: 58px;
+            background: linear-gradient(135deg, #7c7c96 0%, #4b4b6a 100%);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 0px;
+            overflow: hidden;
+            flex-shrink: 0;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            position: relative;
+        }
+        /* 头像在线绿点 */
+        .nav-avatar .online-dot {
+            position: absolute;
+            bottom: 3px;
+            right: 3px;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #34C759;
+            border: 2px solid #000;
+            animation: onlineGlow 2.5s infinite;
+        }
+        @keyframes onlineGlow {
+            0%,
+            100% {
+                box-shadow: 0 0 0 0 rgba(52, 199, 89, 0.6);
+            }
+            50% {
+                box-shadow: 0 0 0 6px rgba(52, 199, 89, 0);
+            }
+        }
+        .nav-avatar svg {
+            width: 40px;
+            height: 40px;
+            fill: #e5e5ea;
+            margin-top: 12px;
+        }
+
+        .nav-name-pill {
+            position: absolute;
+            top: 66px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            background-color: var(--pill-bg);
+            padding: 4px 12px;
+            border-radius: 14px;
+            pointer-events: auto;
+            font-size: 14px;
+            font-weight: 500;
+            letter-spacing: 0.2px;
+            color: #EBEBF5;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .nav-name-pill:hover {
+            background-color: #2a2a2e;
+        }
+        .nav-name-pill svg {
+            width: 12px;
+            height: 12px;
+            fill: var(--sub-text);
+            margin-left: 4px;
+            transition: transform 0.3s;
+        }
+        .nav-name-pill:hover svg {
+            transform: rotate(90deg);
+        }
+
+        /* 聊天内容区 */
+        .chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 42px 14px 16px 14px;
+            display: flex;
+            flex-direction: column;
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .chat-container::-webkit-scrollbar {
+            display: none;
+        }
+
+        .chat-meta {
+            text-align: center;
+            font-size: 11px;
+            color: var(--sub-text);
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+            opacity: 0;
+            animation: fadeSlideIn 0.6s 0.3s forwards;
+        }
+        @keyframes fadeSlideIn {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+            from {
+                opacity: 0;
+                transform: translateY(-8px);
+            }
+        }
+        .chat-meta-title {
+            font-size: 11px;
+            letter-spacing: 0.5px;
+        }
+        .chat-meta-lock {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-weight: 400;
+        }
+        .chat-meta-lock svg {
+            width: 9px;
+            height: 9px;
+            fill: currentColor;
+        }
+
+        .chat-timestamp {
+            font-size: 11px;
+            color: var(--sub-text);
+            font-weight: 500;
+            text-align: center;
+            margin: 22px 0 14px 0;
+            letter-spacing: 0.2px;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: opacity 0.5s ease-out, transform 0.5s;
+        }
+        .chat-timestamp.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* 消息行 */
+        .message {
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            z-index: 1;
+            opacity: 0;
+            transform: translateY(12px) scale(0.96);
+            transition: opacity 0.45s cubic-bezier(0.22, 0.61, 0.36, 1),
+                transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
+            flex-shrink: 0;
+        }
+        .message.show {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+        .message.me {
+            align-items: flex-end;
+        }
+        .message.other {
+            align-items: flex-start;
+        }
+
+        /* 气泡 */
+        .bubble {
+            max-width: 68%;
+            padding: 9px 15px;
+            font-size: 15px;
+            line-height: 1.4;
+            letter-spacing: 0.1px;
+            position: relative;
+            word-wrap: break-word;
+            border-radius: 20px;
+            z-index: 1;
+            transition: box-shadow 0.4s;
+        }
+        .message.me .bubble {
+            background: var(--me-bg);
+            color: #ffffff;
+            box-shadow: 0 2px 12px var(--bubble-glow-me);
+        }
+        .message.other .bubble {
+            background: var(--other-bg);
+            color: #ffffff;
+            box-shadow: 0 2px 8px var(--bubble-glow-other);
+        }
+
+        /* 气泡浮动微动效 */
+        .message.show .bubble {
+            animation: bubbleSettle 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+        }
+        @keyframes bubbleSettle {
+            0% {
+                transform: translateY(6px);
+            }
+            100% {
+                transform: translateY(0);
+            }
+        }
+
+        /* 小尾巴 */
+        .message.me.last-in-group .bubble {
+            border-bottom-right-radius: 4px;
+        }
+        .message.other.last-in-group .bubble {
+            border-bottom-left-radius: 4px;
+        }
+        .bubble::before,
+        .bubble::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+        }
+        .message.me.last-in-group .bubble::before {
+            right: -8px;
+            width: 20px;
+            height: 20px;
+            background-color: var(--me-bg);
+            border-bottom-left-radius: 16px;
+            z-index: -2;
+        }
+        .message.me.last-in-group .bubble::after {
+            right: -10px;
+            width: 10px;
+            height: 20px;
+            background-color: var(--bg-color);
+            border-bottom-left-radius: 10px;
+            z-index: -1;
+        }
+        .message.other.last-in-group .bubble::before {
+            left: -8px;
+            width: 20px;
+            height: 20px;
+            background-color: var(--other-bg);
+            border-bottom-right-radius: 16px;
+            z-index: -2;
+        }
+        .message.other.last-in-group .bubble::after {
+            left: -10px;
+            width: 10px;
+            height: 20px;
+            background-color: var(--bg-color);
+            border-bottom-right-radius: 10px;
+            z-index: -1;
+        }
+
+        /* 已读标记 */
+        .read-receipt {
+            font-size: 10px;
+            color: var(--sub-text);
+            margin-top: 2px;
+            margin-right: 4px;
+            opacity: 0;
+            transition: opacity 0.5s 0.3s;
+            letter-spacing: 0.3px;
+        }
+        .message.me.last-in-group .read-receipt {
+            opacity: 1;
+        }
+
+        /* 发送状态涟漪 */
+        .message.me .bubble::after {
+            pointer-events: none;
+        }
+        .message.me.just-sent .bubble {
+            animation: sendRipple 0.6s ease-out;
+        }
+        @keyframes sendRipple {
+            0% {
+                box-shadow: 0 0 0 0 rgba(10, 132, 255, 0.8), 0 2px 12px var(--bubble-glow-me);
+            }
+            100% {
+                box-shadow: 0 0 0 20px rgba(10, 132, 255, 0), 0 2px 12px var(--bubble-glow-me);
+            }
+        }
+
+        /* Typing indicator */
+        .typing-indicator {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 0 16px;
+            width: max-content;
+            height: 37px;
+            box-sizing: border-box;
+            background: var(--other-bg);
+            border-radius: 20px;
+            border-bottom-left-radius: 4px;
+            margin-bottom: 6px;
+            margin-top: 12px;
+            opacity: 0;
+            display: none;
+            transition: opacity 0.4s;
+            position: relative;
+            z-index: 1;
+            flex-shrink: 0;
+        }
+        .typing-indicator::before {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: -8px;
+            width: 20px;
+            height: 20px;
+            background-color: var(--other-bg);
+            border-bottom-right-radius: 16px;
+            z-index: -2;
+        }
+        .typing-indicator::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: -10px;
+            width: 10px;
+            height: 20px;
+            background-color: var(--bg-color);
+            border-bottom-right-radius: 10px;
+            z-index: -1;
+        }
+        .typing-indicator.show {
+            opacity: 1;
+            display: flex;
+        }
+        .dot {
+            width: 6px;
+            height: 6px;
+            background-color: rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            animation: typingBounce 1.5s infinite cubic-bezier(0.2, 0.68, 0.18, 1.08);
+        }
+        .dot:nth-child(1) {
+            animation-delay: 0s;
+        }
+        .dot:nth-child(2) {
+            animation-delay: 0.15s;
+        }
+        .dot:nth-child(3) {
+            animation-delay: 0.3s;
+        }
+        @keyframes typingBounce {
+            0%,
+            60%,
+            100% {
+                transform: scale(1) translateY(0);
+                background-color: rgba(255, 255, 255, 0.3);
+            }
+            30% {
+                transform: scale(1.15) translateY(-3px);
+                background-color: rgba(255, 255, 255, 0.9);
+            }
+        }
+
+        /* 底部输入框 */
+        .input-bar {
+            background-color: var(--bg-color);
+            padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 12px));
+            display: flex;
+            align-items: flex-end;
+            gap: 12px;
+            flex-shrink: 0;
+            z-index: 10;
+            margin-bottom: 8px;
+        }
+        .add-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #2c2c2e;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-bottom: 2px;
+            color: #d1d1d6;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: none;
+            padding: 0;
+        }
+        .add-btn:hover {
+            background: #3a3a3e;
+            transform: scale(1.05);
+        }
+        .input-wrapper {
+            flex: 1;
+            background: #1c1c1e;
+            border-radius: 18px;
+            min-height: 36px;
+            display: flex;
+            align-items: center;
+            padding: 0 12px 0 16px;
+            margin-bottom: 0px;
+            cursor: text;
+            transition: background 0.3s;
+        }
+        .input-wrapper:hover {
+            background: #242428;
+        }
+        .input-wrapper.focused {
+            background: #2a2a2e;
+        }
+        .mock-input {
+            flex: 1;
+            color: var(--sub-text);
+            font-size: 16px;
+            padding: 7px 0;
+            margin-right: 8px;
+            display: flex;
+            align-items: center;
+            min-height: 20px;
+            word-break: break-all;
+        }
+        .mock-input.has-text {
+            color: #EBEBF5;
+        }
+        /* 光标闪烁 */
+        .mock-input .cursor {
+            display: inline-block;
+            width: 2px;
+            height: 18px;
+            background: #0A84FF;
+            margin-left: 2px;
+            animation: cursorBlink 0.8s infinite;
+            border-radius: 1px;
+        }
+        @keyframes cursorBlink {
+            0%,
+            100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0;
+            }
+        }
+        .mic-btn {
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--sub-text);
+            flex-shrink: 0;
+            cursor: pointer;
+            transition: color 0.3s;
+            border: none;
+            background: none;
+            padding: 0;
+        }
+        .mic-btn:hover {
+            color: #fff;
+        }
+        .send-btn {
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--sub-text);
+            flex-shrink: 0;
+            cursor: pointer;
+            transition: color 0.3s;
+            border: none;
+            background: none;
+            padding: 0;
+        }
+        .send-btn:hover {
+            color: #0A84FF;
+        }
+
+        /* 响应式 */
+        @media (max-width: 440px) {
+            .phone-frame {
+                width: 100%;
+                height: 100vh;
+                max-height: 100vh;
+                border-radius: 0;
+                box-shadow: none;
+            }
+            .dynamic-island {
+                display: none;
+            }
+            #app {
+                padding-top: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="phone-frame">
+        <div class="dynamic-island"></div>
+        <div id="app">
+            <!-- 导航栏 -->
+            <div class="nav-bar">
+                <div class="nav-btn left">
+                    <div class="nav-btn-pill" id="back-btn-pill">
+                        <svg viewBox="0 0 24 24" class="back-icon"><path d="M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6 1.41-1.41z"/></svg>
+                        <span id="back-number">23</span>
+                    </div>
+                </div>
+                <div class="nav-center">
+                    <div class="nav-avatar">
+                        <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+                        <div class="online-dot"></div>
+                    </div>
+                    <div class="nav-name-pill" id="contact-name-pill">
+                        +86 138 **** 5678
+                        <svg viewBox="0 0 24 24"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/></svg>
+                    </div>
+                </div>
+                <div class="nav-btn right">
+                    <div class="icon-circle">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/>
+                        </svg>
+                    </div>
+                    <div class="icon-circle">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <line x1="12" y1="16" x2="12" y2="12"></line>
+                            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                        </svg>
+                        <div class="badge-dot"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 聊天区域 -->
+            <div class="chat-container" id="chat">
+                <div class="chat-meta">
+                    <div class="chat-meta-title">📱 iMessage 信息</div>
+                    <div class="chat-meta-lock">
+                        <svg viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1s3.1 1.39 3.1 3.1v2z"/></svg>
+                        已开启阅读回执 · 端到端加密
+                    </div>
+                </div>
+
+                <!-- 打字指示器 -->
+                <div class="typing-indicator" id="typing">
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                    <div class="dot"></div>
+                </div>
+                <div id="scroll-anchor" style="height:1px;"></div>
+            </div>
+
+            <!-- 底部输入栏 -->
+            <div class="input-bar">
+                <div class="add-btn" id="add-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                </div>
+                <div class="input-wrapper" id="input-wrapper">
+                    <div class="mock-input" id="mock-input">
+                        iMessage 信息<span class="cursor"></span>
+                    </div>
+                    <button class="send-btn" id="send-btn" style="display:none;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px;">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                    </button>
+                    <div class="mic-btn" id="mic-btn">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;">
+                            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path>
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                            <line x1="12" y1="19" x2="12" y2="22"></line>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // ==========================================
+            // 配置区域
+            // ==========================================
+            const chatConfig = {
+                backNumber: Math.floor(Math.random() * 80) + 1,
+                contactNumber: `+86 1${Math.floor(Math.random()*8+2)}${Math.floor(Math.random()*9)} **** ${Math.floor(Math.random()*8999 + 1000)}`,
+
+                // 对方自动回复的预定义消息列表
+                autoReplyMessages: [
+                    "哈哈，这很有趣 😄",
+                    "我也这么想！",
+                    "完全同意 👍",
+                    "太好了！",
+                    "让我看看...",
+                    "稍等，我在忙",
+                    "没错，就是这样",
+                    "你说得对",
+                    "明白了！",
+                    "好的，我知道了",
+                    "很有意思呢 ✨",
+                    "我也觉得",
+                    "不过怎么样呢？",
+                    "你觉得怎么样？",
+                    "可以的！",
+                    "对啊！"
+                ]
+            };
+
+            // ==========================================
+            // 初始化
+            // ==========================================
+            document.getElementById('back-number').textContent = chatConfig.backNumber;
+            const namePill = document.getElementById('contact-name-pill');
+            if (namePill) {
+                namePill.innerHTML =
+                    `${chatConfig.contactNumber} <svg viewBox="0 0 24 24"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41z"/></svg>`;
+            }
+
+            const chatContainer = document.getElementById('chat');
+            const scrollAnchor = document.getElementById('scroll-anchor');
+            const typingIndicator = document.getElementById('typing');
+            const mockInput = document.getElementById('mock-input');
+            const inputWrapper = document.getElementById('input-wrapper');
+            const sendBtn = document.getElementById('send-btn');
+            const micBtn = document.getElementById('mic-btn');
+
+            // 存储聊天记录
+            let chatHistory = loadChatHistory();
+            let inputText = '';
+            let isAutoReplying = false;
+
+            // ==========================================
+            // localStorage 相关函数
+            // ==========================================
+            function loadChatHistory() {
+                const saved = localStorage.getItem('imessage-chat-history');
+                return saved ? JSON.parse(saved) : [];
+            }
+
+            function saveChatHistory() {
+                localStorage.setItem('imessage-chat-history', JSON.stringify(chatHistory));
+            }
+
+            function clearChatHistory() {
+                chatHistory = [];
+                chatContainer.querySelectorAll('.message').forEach(el => el.remove());
+                chatContainer.querySelectorAll('.chat-timestamp').forEach(el => el.remove());
+                saveChatHistory();
+            }
+
+            // ==========================================
+            // 消息渲染函数
+            // ==========================================
+            function scrollToBottom() {
+                scrollAnchor.scrollIntoView({ behavior: "smooth", block: "end" });
+            }
+
+            function createBubbleNode(text, role) {
+                const wrapper = document.createElement('div');
+                wrapper.className = `message ${role} last-in-group`;
+
+                const bubble = document.createElement('div');
+                bubble.className = 'bubble';
+                bubble.innerText = text;
+
+                wrapper.appendChild(bubble);
+
+                // 已读回执（我方）
+                if (role === 'me') {
+                    const receipt = document.createElement('div');
+                    receipt.className = 'read-receipt';
+                    receipt.innerText = '已读 ✓';
+                    wrapper.appendChild(receipt);
+                }
+
+                wrapper.style.marginTop = '14px';
+                return wrapper;
+            }
+
+            function addMessageToUI(text, role) {
+                const el = createBubbleNode(text, role);
+                chatContainer.insertBefore(el, typingIndicator);
+
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        el.classList.add('show');
+                        if (role === 'me') {
+                            el.classList.add('just-sent');
+                            setTimeout(() => el.classList.remove('just-sent'), 600);
+                        }
+                        setTimeout(scrollToBottom, 100);
+                    });
+                });
+            }
+
+            // ==========================================
+            // 输入框交互
+            // ==========================================
+            mockInput.addEventListener('click', () => {
+                inputWrapper.classList.add('focused');
+                updateMockInput();
+            });
+
+            inputWrapper.addEventListener('click', () => {
+                inputWrapper.classList.add('focused');
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!inputWrapper.contains(e.target)) {
+                    inputWrapper.classList.remove('focused');
+                }
+            });
+
+            function updateMockInput() {
+                const cursor = '<span class="cursor"></span>';
+                mockInput.innerHTML = inputText ? inputText + cursor : 'iMessage 信息' + cursor;
+                
+                if (inputText.length > 0) {
+                    mockInput.classList.add('has-text');
+                    sendBtn.style.display = 'flex';
+                    micBtn.style.display = 'none';
+                } else {
+                    mockInput.classList.remove('has-text');
+                    sendBtn.style.display = 'none';
+                    micBtn.style.display = 'flex';
+                }
+            }
+
+            document.addEventListener('keydown', (e) => {
+                if (!inputWrapper.classList.contains('focused')) return;
+
+                if (e.key === 'Enter' && inputText.trim()) {
+                    sendMessage();
+                } else if (e.key === 'Backspace') {
+                    inputText = inputText.slice(0, -1);
+                    updateMockInput();
+                } else if (e.key.length === 1) {
+                    inputText += e.key;
+                    updateMockInput();
+                } else if (e.key === 'v' && (e.ctrlKey || e.metaKey)) {
+                    // 处理粘贴
+                    navigator.clipboard.readText().then(text => {
+                        inputText += text;
+                        updateMockInput();
+                    });
+                }
+            });
+
+            function sendMessage() {
+                if (!inputText.trim() || isAutoReplying) return;
+
+                const message = inputText.trim();
+                inputText = '';
+                updateMockInput();
+
+                // 保存到历史
+                chatHistory.push({ role: 'me', text: message });
+                saveChatHistory();
+
+                // 添加到UI
+                addMessageToUI(message, 'me');
+
+                // 延迟后对方自动回复
+                isAutoReplying = true;
+                setTimeout(() => {
+                    autoReply();
+                    isAutoReplying = false;
+                }, 1000 + Math.random() * 2000);
+            }
+
+            function autoReply() {
+                const randomReply = chatConfig.autoReplyMessages[
+                    Math.floor(Math.random() * chatConfig.autoReplyMessages.length)
+                ];
+
+                // 显示打字指示器
+                typingIndicator.style.display = 'flex';
+                void typingIndicator.offsetWidth;
+                typingIndicator.classList.add('show');
+                scrollToBottom();
+
+                // 延迟后显示消息
+                setTimeout(() => {
+                    typingIndicator.classList.remove('show');
+                    typingIndicator.style.display = 'none';
+
+                    // 保存到历史
+                    chatHistory.push({ role: 'other', text: randomReply });
+                    saveChatHistory();
+
+                    // 添加到UI
+                    addMessageToUI(randomReply, 'other');
+                }, 1000 + Math.random() * 1500);
+            }
+
+            // ==========================================
+            // 按钮事件
+            // ==========================================
+            sendBtn.addEventListener('click', sendMessage);
+
+            micBtn.addEventListener('click', () => {
+                // 麦克风按钮点击反馈
+                micBtn.style.transform = 'scale(0.8)';
+                setTimeout(() => { micBtn.style.transform = 'scale(1)'; }, 150);
+            });
+
+            const addBtn = document.getElementById('add-btn');
+            if (addBtn) {
+                addBtn.addEventListener('click', () => {
+                    addBtn.style.transform = 'scale(0.85) rotate(90deg)';
+                    addBtn.style.transition = 'transform 0.3s cubic-bezier(0.68, -0.55, 0.27, 1.55)';
+                    setTimeout(() => {
+                        addBtn.style.transform = 'scale(1) rotate(0deg)';
+                    }, 300);
+                });
+            }
+
+            // ==========================================
+            // 加载历史消息
+            // ==========================================
+            function renderChatHistory() {
+                chatHistory.forEach((msg, index) => {
+                    setTimeout(() => {
+                        addMessageToUI(msg.text, msg.role);
+                    }, index * 300);
+                });
+            }
+
+            // 初始加载历史消息
+            if (chatHistory.length > 0) {
+                renderChatHistory();
+            }
+
+            // ==========================================
+            // 控制台信息
+            // ==========================================
+            console.log('💬 iMessage 聊天已就绪！');
+            console.log('   📝 开始输入消息，对方会自动延迟回复');
+            console.log('   💾 聊天记录已自动保存到本地');
+            console.log('   📱 共 ' + chatHistory.length + ' 条消息');
+        })();
+    </script>
+</body>
+</html>
